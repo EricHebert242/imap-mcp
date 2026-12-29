@@ -15,19 +15,25 @@ export const dynamic = 'force-dynamic';
 const AUTHREQ_TTL = 10 * 60; // the consent page stays valid 10 minutes
 const CODE_TTL = 120; // codes live 2 minutes
 
-const PAGE_HEADERS = {
-  'Content-Type': 'text/html; charset=utf-8',
-  'Cache-Control': 'no-store',
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
-  'Referrer-Policy': 'no-referrer',
-};
+// Browsers also apply form-action to the redirect that follows a form
+// submission, so the consent form must allow the client's origin: otherwise
+// the 302 to claude.ai after "Autoriser" is silently blocked.
+function pageHeaders(redirectOrigin?: string): Record<string, string> {
+  const formAction = redirectOrigin ? `'self' ${redirectOrigin}` : "'self'";
+  return {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; frame-ancestors 'none'`,
+    'Referrer-Policy': 'no-referrer',
+  };
+}
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-function page(body: string, status = 200): Response {
+function page(body: string, status = 200, redirectOrigin?: string): Response {
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autoriser l'accès à la boîte courriel</title>
@@ -40,7 +46,7 @@ input[type=password]{width:100%;padding:.6rem;font-size:1rem;margin:.5rem 0 1rem
 button{padding:.6rem 1rem;font-size:1rem;border-radius:8px;border:1px solid #888;background:#fff;cursor:pointer}
 button.primary{background:#222;color:#fff;border-color:#222}
 </style></head><body><div class="box">${body}</div></body></html>`;
-  return new Response(html, { status, headers: PAGE_HEADERS });
+  return new Response(html, { status, headers: pageHeaders(redirectOrigin) });
 }
 
 function redirectWith(redirectUri: string, params: Record<string, string | undefined>): Response {
@@ -58,7 +64,8 @@ interface AuthRequest {
 }
 
 function consentForm(authReq: AuthRequest, requestToken: string, error?: string): Response {
-  const redirectHost = new URL(authReq.redirect_uri).host;
+  const redirect = new URL(authReq.redirect_uri);
+  const redirectHost = redirect.host;
   return page(
     `<h1 style="font-size:1.25rem;margin-top:0">Autoriser l'accès en lecture à ta boîte courriel?</h1>
 <p><strong>${escapeHtml(authReq.client_name)}</strong> demande à lire tes courriels (lecture seule).</p>
@@ -72,6 +79,8 @@ ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
 <button class="primary" type="submit" name="action" value="approve">Autoriser</button>
 <button type="submit" name="action" value="deny">Refuser</button>
 </form>`,
+    200,
+    redirect.origin,
   );
 }
 
