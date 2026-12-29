@@ -7,7 +7,10 @@
  */
 import { getPublicOrigin } from 'mcp-handler';
 
-/** The one OAuth scope this server knows. Read-only access to the mailbox. */
+/**
+ * The one OAuth scope this server knows: read the mailbox and move emails
+ * (cleanup). The name stays `mail.read` so tokens already issued keep working.
+ */
 export const MAIL_SCOPE = 'mail.read';
 
 /** Path of the MCP endpoint, relative to the site's origin. */

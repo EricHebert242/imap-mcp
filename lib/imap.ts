@@ -1,13 +1,16 @@
 /**
- * Read-only access to an IMAP mailbox.
+ * Access to an IMAP mailbox: read, plus two cleanup actions.
  *
  * Every function opens a fresh connection, does its work and logs out. That
  * fits serverless hosting (Vercel), where nothing stays alive between calls.
  *
- * Read-only by design:
- * - mailboxes are opened with EXAMINE (readOnly: true), so the server itself
- *   refuses changes and reading a message does not mark it as read (\Seen);
- * - this module has no function that sends, deletes, moves or flags mail.
+ * Reading is read-only by design: mailboxes are opened with EXAMINE
+ * (readOnly: true), so the server itself refuses changes and reading a message
+ * does not mark it as read (\Seen).
+ *
+ * The only changes this module can make are moving emails to another folder
+ * (moveMessages) and moving them to the trash (trashMessages). Nothing here
+ * sends mail, changes flags, empties the trash or deletes permanently.
  */
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow';
 import type { Readable } from 'node:stream';
@@ -279,4 +282,111 @@ export async function readMessage(folder: string, uid: number, maxChars: number)
       };
     }),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Cleanup: move emails to another folder or to the trash.
+// ---------------------------------------------------------------------------
+
+/** Most emails one call may move. Keeps a mistake small. */
+export const MAX_BATCH = 50;
+
+export interface MoveResult {
+  folder: string;
+  destination: string;
+  /** UIDs (in the source folder) that were moved. */
+  moved: number[];
+  /** UIDs asked for that are not in the source folder. */
+  notFound: number[];
+}
+
+interface FolderEntry {
+  path: string;
+  specialUse?: string;
+}
+
+async function folderEntries(client: ImapFlow): Promise<FolderEntry[]> {
+  const list = await client.list();
+  return list
+    .filter((m) => !m.flags?.has('\\Noselect'))
+    .map((m) => ({ path: m.path, specialUse: m.specialUse || undefined }));
+}
+
+const TRASH_NAMES = ['trash', 'corbeille', 'deleted items', 'deleted messages'];
+
+/** The trash: the folder marked \Trash, else one with a usual trash name. */
+function findTrash(folders: FolderEntry[]): string {
+  const marked = folders.find((f) => f.specialUse === '\\Trash');
+  if (marked) return marked.path;
+  const named = folders.find((f) => TRASH_NAMES.includes(f.path.toLowerCase()));
+  if (named) return named.path;
+  throw new MailError('No trash folder found in this mailbox.');
+}
+
+function uniqueUids(uids: number[]): number[] {
+  const out = [...new Set(uids)];
+  if (out.length === 0) throw new MailError('Give at least one uid.');
+  if (out.length > MAX_BATCH) throw new MailError(`At most ${MAX_BATCH} emails per call.`);
+  return out;
+}
+
+async function moveWith(
+  client: ImapFlow,
+  folders: FolderEntry[],
+  folder: string,
+  uids: number[],
+  destination: string,
+): Promise<MoveResult> {
+  if (!folders.some((f) => f.path === destination)) {
+    throw new MailError(`Folder "${destination}" does not exist. Call list_folders for the exact names.`);
+  }
+  if (destination === folder) throw new MailError('The emails are already in that folder.');
+
+  // Without MOVE, imapflow copies then deletes the originals. That delete ends
+  // with EXPUNGE, which, without UIDPLUS, would also permanently remove any
+  // other email of the folder already flagged \Deleted. Refuse instead.
+  if (!client.capabilities.has('MOVE') && !client.capabilities.has('UIDPLUS')) {
+    throw new MailError('This mail server cannot move emails safely (no MOVE or UIDPLUS support).');
+  }
+
+  let lock;
+  try {
+    lock = await client.getMailboxLock(folder); // SELECT: read-write
+  } catch (err) {
+    throw new MailError(`Cannot open folder "${folder}": ${safeReason(err)}`);
+  }
+  try {
+    const present = new Set((await client.search({ uid: uids.join(',') }, { uid: true })) || []);
+    const moved = uids.filter((u) => present.has(u));
+    const notFound = uids.filter((u) => !present.has(u));
+    if (moved.length > 0) {
+      const ok = await client.messageMove(moved.join(','), destination, { uid: true });
+      if (!ok) throw new MailError(`The mail server refused to move the emails to "${destination}".`);
+    }
+    return { folder, destination, moved, notFound };
+  } finally {
+    lock.release();
+  }
+}
+
+/** Move emails (by uid) from one folder to another existing folder. */
+export async function moveMessages(folder: string, uids: number[], destination: string): Promise<MoveResult> {
+  const list = uniqueUids(uids);
+  return withClient(async (client) => moveWith(client, await folderEntries(client), folder, list, destination));
+}
+
+/**
+ * Move emails (by uid) to the trash. They stay there, recoverable, until the
+ * owner empties the trash in webmail: nothing is deleted permanently.
+ */
+export async function trashMessages(folder: string, uids: number[]): Promise<MoveResult> {
+  const list = uniqueUids(uids);
+  return withClient(async (client) => {
+    const folders = await folderEntries(client);
+    const trash = findTrash(folders);
+    if (folder === trash) {
+      throw new MailError('These emails are already in the trash. Emptying it is not possible with this connector: do it in webmail.');
+    }
+    return moveWith(client, folders, folder, list, trash);
+  });
 }

@@ -67,8 +67,8 @@ function consentForm(authReq: AuthRequest, requestToken: string, error?: string)
   const redirect = new URL(authReq.redirect_uri);
   const redirectHost = redirect.host;
   return page(
-    `<h1 style="font-size:1.25rem;margin-top:0">Autoriser l'accès en lecture à ta boîte courriel?</h1>
-<p><strong>${escapeHtml(authReq.client_name)}</strong> demande à lire tes courriels (lecture seule).</p>
+    `<h1 style="font-size:1.25rem;margin-top:0">Autoriser l'accès à ta boîte courriel?</h1>
+<p><strong>${escapeHtml(authReq.client_name)}</strong> demande à lire tes courriels et à les déplacer, vers un autre dossier ou vers la corbeille. Rien n'est supprimé définitivement.</p>
 <p>Le code d'accès sera envoyé à <span class="host">${escapeHtml(redirectHost)}</span>.
 N'approuve que si c'est bien toi qui viens d'ajouter ce connecteur dans Claude.</p>
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}

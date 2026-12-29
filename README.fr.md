@@ -1,9 +1,10 @@
-# Connecteur MCP pour lire ta boîte Vidéotron avec Claude
+# Connecteur MCP pour lire et trier ta boîte Vidéotron avec Claude
 
-Ce projet est un **serveur MCP distant**, en lecture seule, que tu héberges sur Vercel. Une fois ajouté dans Claude comme connecteur personnalisé, Claude peut chercher et lire tes courriels Vidéotron (par IMAP), par exemple pour repérer ceux qui parlent d'infonuagique (« cloud »).
+Ce projet est un **serveur MCP distant** que tu héberges sur Vercel. Une fois ajouté dans Claude comme connecteur personnalisé, Claude peut chercher et lire tes courriels Vidéotron (par IMAP), par exemple pour repérer ceux qui parlent d'infonuagique (« cloud »), et t'aider à faire du ménage en les déplaçant ou en les mettant à la corbeille.
 
-- **4 outils, tous en lecture seule :** lister les dossiers, lister les courriels récents, chercher, lire un courriel.
-- **Aucun outil** pour envoyer, supprimer, déplacer ou marquer un courriel. Lire un courriel ne le marque pas comme lu.
+- **4 outils de lecture :** lister les dossiers, lister les courriels récents, chercher, lire un courriel. Lire un courriel ne le marque pas comme lu.
+- **2 outils de ménage :** déplacer des courriels vers un autre dossier, ou les mettre à la corbeille. Au plus 50 courriels par appel, et Claude doit te montrer lesquels et attendre ton accord avant chaque appel.
+- **Aucune suppression définitive :** la corbeille reste récupérable, c'est toi qui la vides dans le webmail. Aucun outil pour envoyer un courriel ou changer son état lu/non lu.
 - **Protégé par OAuth :** sans ton mot de passe de propriétaire, personne ne peut s'y connecter, même avec l'adresse du serveur.
 - **Aucune base de données :** tout tient dans des variables d'environnement.
 
@@ -32,6 +33,10 @@ Le **Model Context Protocol (MCP)** est une façon standard de donner des outils
 | `list_recent_messages` | `folder`, `limit` (1–50) | Les plus récents : uid, date, expéditeur, sujet, lu/non lu |
 | `search_messages` | `folder`, `from`, `to`, `subject`, `text`, `since`, `before`, `unread_only`, `limit` | Les correspondances, les plus récentes d'abord, sans le corps |
 | `read_message` | `folder`, `uid`, `max_chars` | En-têtes + corps en texte; pièces jointes listées, pas téléchargées |
+| `move_messages` | `folder`, `uids` (1–50), `destination` | Les uid déplacés et ceux introuvables. Le dossier de destination doit exister. |
+| `trash_messages` | `folder`, `uids` (1–50) | Pareil, vers la corbeille (le dossier marqué `\Trash`, sinon `Trash` ou `Corbeille`) |
+
+Les deux derniers outils sont marqués **destructeurs** (`destructiveHint`) : Claude sait qu'ils changent ta boîte et te demande ton accord. Sur claude.ai, tu peux aussi les régler sur *Needs approval* dans les paramètres du connecteur.
 
 **Le transport.** Claude parle au serveur en **Streamable HTTP** : chaque message JSON-RPC (« liste tes outils », « appelle `search_messages` avec tels paramètres ») est un `POST` vers `/api/mcp`. La librairie `mcp-handler` de Vercel s'occupe du protocole; le projet n'a qu'à déclarer ses outils (`app/api/mcp/route.ts`).
 
@@ -55,8 +60,8 @@ app/.well-known/oauth-protected-resource/    Métadonnées : « qui émet les je
 app/.well-known/oauth-authorization-server/  Métadonnées du serveur d'autorisation
 app/oauth/register|authorize|token/          Le mini serveur OAuth (un seul utilisateur : toi)
 lib/config.ts                                Lecture des variables d'environnement
-lib/imap.ts                                  Accès IMAP en lecture seule (imapflow)
-lib/tools.ts                                 Les 4 outils MCP
+lib/imap.ts                                  Accès IMAP : lecture, déplacement, corbeille (imapflow)
+lib/tools.ts                                 Les 6 outils MCP
 lib/oauth.ts                                 Jetons signés, règles des adresses de retour
 tests/                                       Tests automatisés (fausse boîte GreenMail)
 ```
@@ -135,11 +140,12 @@ docker run --rm -p 3143:3143 -p 3025:3025 \
   greenmail/standalone:2.1.19
 ```
 
-Ce qui est vérifié (43 tests) :
+Ce qui est vérifié (54 tests) :
 
 - **IMAP** (`tests/imap.test.ts`) : dossiers et compteurs, tri du plus récent au plus ancien, recherche par texte, expéditeur, sujet, dates et dossier, conversion HTML → texte (sans `<script>` ni `<style>`), décodage des accents, pièces jointes listées, coupure des longs corps, **courriel toujours non lu après lecture**, refus du mode non chiffré vers un vrai serveur.
+- **Ménage** (`tests/cleanup.test.ts`) : déplacement des seuls courriels demandés, état lu/non lu conservé, uid introuvables signalés, dossier de destination inexistant ou identique refusé, limite de 50, mise à la corbeille sans suppression définitive, refus d'agir sur la corbeille elle-même, et aucun autre courriel effacé même s'il porte déjà le drapeau `\Deleted`.
 - **OAuth** (`tests/oauth-unit.test.ts`) : adresses de retour permises ou refusées, jetons falsifiés, révocation par `TOKEN_VERSION`.
-- **De bout en bout** (`tests/e2e.test.ts`) : le vrai serveur Next.js démarre; le client MCP officiel fait tout le parcours OAuth (mauvais mot de passe refusé, mauvais PKCE refusé, bon mot de passe accepté), liste les 4 outils (tous marqués lecture seule) et appelle chacun; un appel sans jeton ou avec un faux jeton reçoit 401; le renouvellement du jeton fonctionne.
+- **De bout en bout** (`tests/e2e.test.ts`) : le vrai serveur Next.js démarre; le client MCP officiel fait tout le parcours OAuth (mauvais mot de passe refusé, mauvais PKCE refusé, bon mot de passe accepté), vérifie que la page d'autorisation permet le retour vers le client (règle `form-action`), liste les 6 outils (4 en lecture seule, 2 marqués destructeurs) et appelle chacun; un appel sans jeton ou avec un faux jeton reçoit 401; le renouvellement du jeton fonctionne.
 
 ---
 
@@ -179,7 +185,7 @@ La page de Claude qui décrit cette étape : [Add a connector that isn't in the 
 2. Donne-lui un nom (par ex. « Courriel Vidéotron »), colle l'URL **exacte** `https://…vercel.app/api/mcp`, puis **Continue**.
 3. Pour la connexion, garde **OAuth** ou **Sign in now** (souvent marqué **Detected**; sinon, cherche dans le menu à trois points sous **Other options**). À **OAuth client**, choisis **Automatic registration (DCR)** (ou *Register automatically*), **pas** l'option recommandée par défaut *Claude's OAuth client (CIMD)* : ce serveur ne la gère pas. Laisse les champs *client ID / secret* vides. Clique sur **Add**, puis **Connect**.
    Ce réglage ne se change plus après l'ajout : en cas d'erreur, retire le connecteur (menu à trois points › **Remove**) et ajoute-le de nouveau.
-4. Une page « Autoriser l'accès en lecture à ta boîte courriel? » s'ouvre. Vérifie que l'adresse de retour affichée est `claude.ai`, tape ton `OWNER_PASSWORD` (pas ton mot de passe Vidéotron ni `AUTH_SECRET`), puis **Autoriser**. Tu reviens sur claude.ai, connecteur branché.
+4. Une page « Autoriser l'accès à ta boîte courriel? » s'ouvre. Vérifie que l'adresse de retour affichée est `claude.ai`, tape ton `OWNER_PASSWORD` (pas ton mot de passe Vidéotron ni `AUTH_SECRET`), puis **Autoriser**. Tu reviens sur claude.ai, connecteur branché.
 5. Dans une conversation, active le connecteur avec le bouton **+**, puis demande par exemple :
    - « Liste mes dossiers de courriel. »
    - « Cherche les courriels qui parlent de cloud depuis le 1er décembre, dans la boîte de réception et dans les pourriels. »
@@ -191,7 +197,7 @@ La page de Claude qui décrit cette étape : [Add a connector that isn't in the 
 
 **Ton mot de passe Vidéotron** reste dans les variables d'environnement de Vercel. Il n'est jamais dans le code, jamais dans les journaux (le journal IMAP est désactivé), jamais renvoyé à Claude. Protège ton compte Vercel avec la double authentification : quiconque y entre peut lire ces variables.
 
-**Lecture seule, à deux niveaux.** Le serveur n'a aucun outil d'écriture, et il ouvre chaque dossier en mode `EXAMINE` (lecture seule côté IMAP), donc même un bogue ne pourrait pas modifier ta boîte.
+**Lecture protégée, ménage encadré.** Les 4 outils de lecture ouvrent chaque dossier en mode `EXAMINE` (lecture seule côté IMAP) : même un bogue dans ces outils ne pourrait pas modifier ta boîte. Seuls `move_messages` et `trash_messages` ouvrent un dossier en écriture, et ils ne font qu'une chose : déplacer des courriels. Ils ne peuvent ni vider la corbeille, ni supprimer définitivement, ni envoyer, ni changer l'état lu/non lu. Si le serveur IMAP ne gère ni `MOVE` ni `UIDPLUS`, ils refusent d'agir, parce que la méthode de secours pourrait effacer définitivement d'autres courriels déjà marqués pour suppression.
 
 **Ce que l'OAuth protège :**
 - Personne ne peut obtenir de jeton sans ton `OWNER_PASSWORD`. Connaître l'URL ne suffit pas.
@@ -204,7 +210,8 @@ La page de Claude qui décrit cette étape : [Add a connector that isn't in the 
 - **Les tentatives de mot de passe** sont seulement ralenties (1,5 s par essai raté). Pour plus de sûreté, ajoute dans Vercel une règle de limite de débit (*WAF rate limiting*) sur `/oauth/authorize`.
 - **Sans base de données**, un jeton de renouvellement ne peut pas être révoqué individuellement (seulement tous ensemble avec `TOKEN_VERSION`), et un code d'autorisation reste valable 2 minutes plutôt qu'une seule fois. PKCE empêche quelqu'un d'autre que le client d'origine de l'utiliser.
 - **Si `AUTH_SECRET` fuit**, quelqu'un pourrait fabriquer des jetons. Change-le alors (ça révoque aussi tout).
-- **Le contenu des courriels vient d'inconnus.** Un courriel peut contenir des phrases écrites pour manipuler une IA. Le serveur le signale à Claude à chaque résultat, et il ne peut rien envoyer ni supprimer, mais garde l'œil ouvert sur ce que Claude te propose après avoir lu un courriel douteux.
+- **Le contenu des courriels vient d'inconnus.** Un courriel peut contenir des phrases écrites pour manipuler une IA. Le serveur le signale à Claude à chaque résultat, et il ne peut rien envoyer ni supprimer définitivement. Mais un courriel piégé pourrait pousser Claude à te proposer de déplacer ou de jeter d'autres courriels : **lis la liste avant de dire oui**, et refuse un ménage que tu n'as pas demandé. Si tu te trompes, tout se récupère dans la corbeille ou dans le dossier de destination.
+- **Ton `OWNER_PASSWORD` protège maintenant un accès en écriture** (déplacer, mettre à la corbeille), pas seulement en lecture. Garde-le d'autant plus long et unique.
 
 ---
 
@@ -243,4 +250,4 @@ En anglais, les références officielles :
 - [Authentification des connecteurs Claude](https://claude.com/docs/connectors/building/authentication) : exactement ce que Claude attend d'un serveur OAuth.
 - [Construire un serveur MCP avec Next.js sur Vercel](https://vercel.com/docs/mcp/build/nextjs).
 
-**Idées d'exercices pour ta semaine de lecture :** ajouter un outil `search_all_folders` qui boucle sur les dossiers; ajouter une *ressource* MCP (par ex. la liste des dossiers) ou un *prompt* MCP « trie mes courriels infonuagiques »; transformer la recherche des courriels « cloud » en *skill* Claude qui sait quels mots-clés et quels expéditeurs chercher.
+**Idées d'exercices pour ta semaine de lecture :** ajouter un outil `search_all_folders` qui boucle sur les dossiers; ajouter un outil `mark_as_read` (avec les mêmes garde-fous que `move_messages`); ajouter une *ressource* MCP (par ex. la liste des dossiers) ou un *prompt* MCP « trie mes courriels infonuagiques »; transformer la recherche des courriels « cloud » en *skill* Claude qui sait quels mots-clés et quels expéditeurs chercher.

@@ -144,6 +144,15 @@ describe('OAuth sign-in and tools', () => {
     expect((await res.json()).error).toBe('invalid_grant');
   });
 
+  it('lets the consent form redirect back to the client (CSP form-action)', async () => {
+    // Browsers apply form-action to the redirect after the form is sent:
+    // without the client's origin, "Autoriser" would silently do nothing.
+    const page = await fetch(provider.lastAuthUrl!);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain(`form-action 'self' ${new URL(REDIRECT).origin}`);
+    expect(await page.text()).toContain('corbeille');
+  });
+
   it('completes the flow with the right password', async () => {
     const r = await approve(provider.lastAuthUrl!, OWNER_PASSWORD);
     expect(r.status).toBe(302);
@@ -157,12 +166,24 @@ describe('OAuth sign-in and tools', () => {
     expect(provider.stored.refresh_token).toBeTruthy();
   });
 
-  it('lists exactly the four read-only tools', async () => {
+  it('lists four read-only tools and two cleanup tools marked destructive', async () => {
     client = new Client({ name: 'e2e', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { authProvider: provider }));
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['list_folders', 'list_recent_messages', 'read_message', 'search_messages']);
-    for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'list_folders',
+      'list_recent_messages',
+      'move_messages',
+      'read_message',
+      'search_messages',
+      'trash_messages',
+    ]);
+    for (const t of tools) {
+      const changes = t.name === 'move_messages' || t.name === 'trash_messages';
+      expect(t.annotations?.readOnlyHint).toBe(!changes);
+      expect(t.annotations?.destructiveHint).toBe(changes);
+      if (changes) expect(t.description).toMatch(/explicit confirmation/);
+    }
   });
 
   const text = (r: any) => r.content[0].text as string;
@@ -188,6 +209,16 @@ describe('OAuth sign-in and tools', () => {
     const found = data(await client.callTool({ name: 'search_messages', arguments: { folder: 'Infonuagique', text: 'budget' } }));
     const r = await client.callTool({ name: 'read_message', arguments: { folder: 'Infonuagique', uid: found.messages[0].uid } });
     expect(data(r).body).toContain('50 % du budget');
+  });
+
+  it('calls the cleanup tools (errors only, so the sample emails stay put)', async () => {
+    const r: any = await client.callTool({ name: 'move_messages', arguments: { uids: [1], destination: 'Nulle part' } });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain('does not exist');
+    const tooMany: any = await client
+      .callTool({ name: 'trash_messages', arguments: { uids: Array.from({ length: 51 }, (_, i) => i + 1) } })
+      .catch((e) => ({ isError: true, content: [{ text: String(e) }] }));
+    expect(tooMany.isError).toBe(true);
   });
 
   it('returns tool errors as readable results, and validates input', async () => {

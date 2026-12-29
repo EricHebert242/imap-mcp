@@ -14,7 +14,7 @@ export function GET(req: Request) {
   const metadata = generateProtectedResourceMetadata({
     authServerUrls: [publicBaseUrl(req)],
     resourceUrl: resourceUrl(req),
-    additionalMetadata: { scopes_supported: [MAIL_SCOPE], resource_name: 'IMAP mailbox (read-only)' },
+    additionalMetadata: { scopes_supported: [MAIL_SCOPE], resource_name: 'IMAP mailbox' },
   });
   return Response.json(metadata, { headers: { 'Access-Control-Allow-Origin': '*' } });
 }
