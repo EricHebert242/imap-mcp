@@ -1,10 +1,10 @@
 export default function Home() {
   return (
     <main>
-      <h1>Connecteur MCP IMAP</h1>
+      <h1>IMAP MCP connector</h1>
       <p>
-        Ce serveur permet à Claude de lire une boîte courriel et d&apos;y faire du ménage (déplacer, mettre à la corbeille), à l&apos;adresse <code>/api/mcp</code>. Il
-        demande une connexion OAuth : sans jeton valide, il ne répond rien d&apos;autre qu&apos;un refus.
+        This server lets Claude read a mailbox and clean it up (move emails, put them in the trash) at{' '}
+        <code>/api/mcp</code>. It requires an OAuth sign-in: without a valid token, every request is refused.
       </p>
     </main>
   );

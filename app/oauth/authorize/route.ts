@@ -17,7 +17,7 @@ const CODE_TTL = 120; // codes live 2 minutes
 
 // Browsers also apply form-action to the redirect that follows a form
 // submission, so the consent form must allow the client's origin: otherwise
-// the 302 to claude.ai after "Autoriser" is silently blocked.
+// the 302 to claude.ai after "Allow" is silently blocked.
 function pageHeaders(redirectOrigin?: string): Record<string, string> {
   const formAction = redirectOrigin ? `'self' ${redirectOrigin}` : "'self'";
   return {
@@ -34,9 +34,9 @@ function escapeHtml(s: string): string {
 }
 
 function page(body: string, status = 200, redirectOrigin?: string): Response {
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Autoriser l'accès à la boîte courriel</title>
+<title>Allow access to the mailbox</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;line-height:1.5;color:#222}
 .box{border:1px solid #ddd;border-radius:12px;padding:1.25rem}
@@ -67,17 +67,17 @@ function consentForm(authReq: AuthRequest, requestToken: string, error?: string)
   const redirect = new URL(authReq.redirect_uri);
   const redirectHost = redirect.host;
   return page(
-    `<h1 style="font-size:1.25rem;margin-top:0">Autoriser l'accès à ta boîte courriel?</h1>
-<p><strong>${escapeHtml(authReq.client_name)}</strong> demande à lire tes courriels et à les déplacer, vers un autre dossier ou vers la corbeille. Rien n'est supprimé définitivement.</p>
-<p>Le code d'accès sera envoyé à <span class="host">${escapeHtml(redirectHost)}</span>.
-N'approuve que si c'est bien toi qui viens d'ajouter ce connecteur dans Claude.</p>
+    `<h1 style="font-size:1.25rem;margin-top:0">Allow access to your mailbox?</h1>
+<p><strong>${escapeHtml(authReq.client_name)}</strong> is asking to read your emails and move them to another folder or to the trash. Nothing is ever deleted permanently.</p>
+<p>The access code will be sent to <span class="host">${escapeHtml(redirectHost)}</span>.
+Only allow it if you just added this connector in Claude yourself.</p>
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="request" value="${escapeHtml(requestToken)}">
-<label for="pw">Mot de passe du propriétaire</label>
+<label for="pw">Owner password</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" autofocus>
-<button class="primary" type="submit" name="action" value="approve">Autoriser</button>
-<button type="submit" name="action" value="deny">Refuser</button>
+<button class="primary" type="submit" name="action" value="approve">Allow</button>
+<button type="submit" name="action" value="deny">Deny</button>
 </form>`,
     200,
     redirect.origin,
@@ -93,11 +93,11 @@ export async function GET(req: Request) {
   try {
     client = await loadClient(q.get('client_id'), issuer);
   } catch {
-    return page('<p class="err">Application inconnue (client_id invalide). Réessaie depuis Claude.</p>', 400);
+    return page('<p class="err">Unknown application (invalid client_id). Try again from Claude.</p>', 400);
   }
   const redirectUri = q.get('redirect_uri') ?? (client.redirectUris.length === 1 ? client.redirectUris[0] : '');
   if (!redirectUri || !redirectMatches(redirectUri, client.redirectUris)) {
-    return page('<p class="err">Adresse de retour (redirect_uri) non autorisée.</p>', 400);
+    return page('<p class="err">Redirect address (redirect_uri) not allowed.</p>', 400);
   }
 
   // 2. Other problems are reported back to the client, as OAuth requires.
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
   try {
     authReq = (await verify('authreq', form.get('request') ?? '', issuer)) as unknown as AuthRequest;
   } catch {
-    return page("<p class=\"err\">Cette demande a expiré. Recommence l'ajout du connecteur dans Claude.</p>", 400);
+    return page('<p class="err">This request has expired. Add the connector in Claude again.</p>', 400);
   }
 
   if (form.get('action') !== 'approve') {
@@ -148,7 +148,7 @@ export async function POST(req: Request) {
   if (!safeEqual(form.get('password') ?? '', authConfig().ownerPassword)) {
     // Slow down password guessing a little. See the guide for rate limiting.
     await new Promise((r) => setTimeout(r, 1500));
-    return consentForm(authReq, form.get('request') ?? '', 'Mot de passe incorrect.');
+    return consentForm(authReq, form.get('request') ?? '', 'Incorrect password.');
   }
 
   const code = await sign(

@@ -123,7 +123,7 @@ describe('OAuth sign-in and tools', () => {
     expect(await auth(provider, { serverUrl: MCP_URL })).toBe('REDIRECT');
     const r = await approve(provider.lastAuthUrl!, 'wrong password');
     expect(r.status).toBe(200);
-    expect(await r.text()).toContain('Mot de passe incorrect');
+    expect(await r.text()).toContain('Incorrect password');
   });
 
   it('refuses a code exchanged with the wrong PKCE verifier', async () => {
@@ -146,11 +146,11 @@ describe('OAuth sign-in and tools', () => {
 
   it('lets the consent form redirect back to the client (CSP form-action)', async () => {
     // Browsers apply form-action to the redirect after the form is sent:
-    // without the client's origin, "Autoriser" would silently do nothing.
+    // without the client's origin, "Allow" would silently do nothing.
     const page = await fetch(provider.lastAuthUrl!);
     const csp = page.headers.get('content-security-policy') ?? '';
     expect(csp).toContain(`form-action 'self' ${new URL(REDIRECT).origin}`);
-    expect(await page.text()).toContain('corbeille');
+    expect(await page.text()).toContain('to the trash');
   });
 
   it('completes the flow with the right password', async () => {

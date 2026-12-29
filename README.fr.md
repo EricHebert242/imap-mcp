@@ -186,7 +186,7 @@ La page de Claude qui décrit cette étape : [Add a connector that isn't in the 
 2. Donne-lui un nom (par ex. « Courriel Vidéotron »), colle l'URL **exacte** `https://…vercel.app/api/mcp`, puis **Continue**.
 3. Pour la connexion, garde **OAuth** ou **Sign in now** (souvent marqué **Detected**; sinon, cherche dans le menu à trois points sous **Other options**). À **OAuth client**, choisis **Automatic registration (DCR)** (ou *Register automatically*), **pas** l'option recommandée par défaut *Claude's OAuth client (CIMD)* : ce serveur ne la gère pas. Laisse les champs *client ID / secret* vides. Clique sur **Add**, puis **Connect**.
    Ce réglage ne se change plus après l'ajout : en cas d'erreur, retire le connecteur (menu à trois points › **Remove**) et ajoute-le de nouveau.
-4. Une page « Autoriser l'accès à ta boîte courriel? » s'ouvre. Vérifie que l'adresse de retour affichée est `claude.ai`, tape ton `OWNER_PASSWORD` (pas ton mot de passe Vidéotron ni `AUTH_SECRET`), puis **Autoriser**. Tu reviens sur claude.ai, connecteur branché.
+4. Une page « Allow access to your mailbox? » s'ouvre (la page d'autorisation est en anglais). Vérifie que l'adresse de retour affichée (*The access code will be sent to*) est `claude.ai`, tape ton `OWNER_PASSWORD` dans *Owner password* (pas ton mot de passe Vidéotron ni `AUTH_SECRET`), puis **Allow**. Tu reviens sur claude.ai, connecteur branché.
 5. Dans une conversation, active le connecteur avec le bouton **+**, puis demande par exemple :
    - « Liste mes dossiers de courriel. »
    - « Cherche les courriels qui parlent de cloud depuis le 1er décembre, dans la boîte de réception et dans les pourriels. »
@@ -232,8 +232,8 @@ Deux options à laisser fermées si tu veux rester à 0 $ : le *tracing* / *MCP 
 |---|---|
 | Claude dit « Couldn't reach the MCP server » | Vérifie que `/.well-known/oauth-protected-resource` répond, que `PUBLIC_BASE_URL` est l'adresse de production et que l'URL dans Claude finit par `/api/mcp`. |
 | Pas de bouton **Add** dans les connecteurs | Plan gratuit : un seul connecteur personnalisé permis, retire l'autre. Compte Team ou Enterprise : seul un propriétaire peut l'ajouter (*Organization settings › Connectors*). |
-| « Mot de passe incorrect » avec le bon mot de passe | Un gestionnaire de mots de passe a rempli le champ avec un autre mot de passe, ou la valeur dans Vercel contient un espace ou un retour à la ligne : retape-la à la main dans Vercel, puis redéploie. |
-| La page d'autorisation dit « Application inconnue » | `AUTH_SECRET` ou `TOKEN_VERSION` a changé depuis l'ajout : retire le connecteur dans Claude et ajoute-le de nouveau. |
+| « Incorrect password » avec le bon mot de passe | Un gestionnaire de mots de passe a rempli le champ avec un autre mot de passe, ou la valeur dans Vercel contient un espace ou un retour à la ligne : retape-la à la main dans Vercel, puis redéploie. |
+| La page d'autorisation dit « Unknown application » | `AUTH_SECRET` ou `TOKEN_VERSION` a changé depuis l'ajout : retire le connecteur dans Claude et ajoute-le de nouveau. |
 | Un outil répond « authentication failed » | Nom d'utilisateur ou mot de passe IMAP incorrect dans Vercel. Compare avec les réglages de ton téléphone. |
 | Un outil répond « Cannot open folder » | Le nom du dossier n'existe pas : demande d'abord `list_folders` (les pourriels ont souvent un nom comme `Junk` ou `Spam`). |
 | Vercel répond avec une page de connexion Vercel | C'est la *Deployment Protection* : utilise l'adresse de production. |
