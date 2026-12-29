@@ -123,4 +123,25 @@ export const fixtures: Fixture[] = [
       '',
     ].join('\r\n'),
   },
+  {
+    // Own folder, so the INBOX counts other tests rely on do not change.
+    folder: 'Infolettres',
+    date: new Date('2026-12-23T12:00:00Z'),
+    raw: [
+      'From: Infolettre Nuage <news@nuage.example.com>',
+      'To: eric@test.local',
+      'Subject: Nouveautes infonuagiques',
+      'Date: Wed, 23 Dec 2026 07:00:00 -0500',
+      'List-Unsubscribe: <mailto:unsub@nuage.example.com?subject=unsub>,',
+      ' <https://nuage.example.com/unsub?u=42&l=7>',
+      'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<html><body><p>Lisez <a href="https://nuage.example.com/blog?id=9&amp;src=mail">notre article</a>.</p>',
+      '<p><a href="https://nuage.example.com/unsub?u=42&amp;l=7">Se d&eacute;sabonner</a> | <a href="mailto:aide@nuage.example.com">Aide</a></p>',
+      '</body></html>',
+      '',
+    ].join('\r\n'),
+  },
 ];

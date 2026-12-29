@@ -15,7 +15,7 @@
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow';
 import type { Readable } from 'node:stream';
 import { imapConfig } from './config';
-import { formatAddresses, htmlToText, truncate } from './text';
+import { formatAddresses, headerValue, htmlToText, truncate } from './text';
 
 /** Error whose message is safe to show to the model (no credentials). */
 export class MailError extends Error {}
@@ -197,6 +197,8 @@ export interface AttachmentInfo {
 export interface FullMessage extends MessageSummary {
   cc: string;
   replyTo: string;
+  /** The List-Unsubscribe header (unsubscribe links), when the email has one. */
+  listUnsubscribe?: string;
   body: string;
   bodyFormat: 'text/plain' | 'text/html (converted to text)' | 'none';
   truncated: boolean;
@@ -246,7 +248,7 @@ export async function readMessage(folder: string, uid: number, maxChars: number)
     openReadOnly(client, folder, async () => {
       const msg = await client.fetchOne(
         String(uid),
-        { ...SUMMARY_QUERY, bodyStructure: true },
+        { ...SUMMARY_QUERY, bodyStructure: true, headers: ['list-unsubscribe'] },
         { uid: true },
       );
       if (!msg) throw new MailError(`No message with UID ${uid} in folder "${folder}"`);
@@ -275,6 +277,7 @@ export async function readMessage(folder: string, uid: number, maxChars: number)
         ...toSummary(folder, msg),
         cc: formatAddresses(env?.cc),
         replyTo: formatAddresses(env?.replyTo),
+        listUnsubscribe: msg.headers ? headerValue(msg.headers.toString('utf8'), 'List-Unsubscribe') : undefined,
         body: cut.text,
         bodyFormat,
         truncated: cut.truncated,

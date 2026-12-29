@@ -32,7 +32,7 @@ Le **Model Context Protocol (MCP)** est une façon standard de donner des outils
 | `list_folders` | aucun | Dossiers, nombre de messages et de non lus |
 | `list_recent_messages` | `folder`, `limit` (1–50) | Les plus récents : uid, date, expéditeur, sujet, lu/non lu |
 | `search_messages` | `folder`, `from`, `to`, `subject`, `text`, `since`, `before`, `unread_only`, `limit` | Les correspondances, les plus récentes d'abord, sans le corps |
-| `read_message` | `folder`, `uid`, `max_chars` | En-têtes + corps en texte; pièces jointes listées, pas téléchargées |
+| `read_message` | `folder`, `uid`, `max_chars` | En-têtes + corps en texte (les liens http/https gardent leur adresse : « texte (URL) »); en-tête `List-Unsubscribe` dans `listUnsubscribe` s'il existe; pièces jointes listées, pas téléchargées |
 | `move_messages` | `folder`, `uids` (1–50), `destination` | Les uid déplacés et ceux introuvables. Le dossier de destination doit exister. |
 | `trash_messages` | `folder`, `uids` (1–50) | Pareil, vers la corbeille (le dossier marqué `\Trash`, sinon `Trash` ou `Corbeille`) |
 
@@ -140,10 +140,11 @@ docker run --rm -p 3143:3143 -p 3025:3025 \
   greenmail/standalone:2.1.19
 ```
 
-Ce qui est vérifié (54 tests) :
+Ce qui est vérifié (64 tests) :
 
-- **IMAP** (`tests/imap.test.ts`) : dossiers et compteurs, tri du plus récent au plus ancien, recherche par texte, expéditeur, sujet, dates et dossier, conversion HTML → texte (sans `<script>` ni `<style>`), décodage des accents, pièces jointes listées, coupure des longs corps, **courriel toujours non lu après lecture**, refus du mode non chiffré vers un vrai serveur.
+- **IMAP** (`tests/imap.test.ts`) : dossiers et compteurs, tri du plus récent au plus ancien, recherche par texte, expéditeur, sujet, dates et dossier, conversion HTML → texte (sans `<script>` ni `<style>`, adresses des liens conservées), en-tête `List-Unsubscribe`, décodage des accents, pièces jointes listées, coupure des longs corps, **courriel toujours non lu après lecture**, refus du mode non chiffré vers un vrai serveur.
 - **Ménage** (`tests/cleanup.test.ts`) : déplacement des seuls courriels demandés, état lu/non lu conservé, uid introuvables signalés, dossier de destination inexistant ou identique refusé, limite de 50, mise à la corbeille sans suppression définitive, refus d'agir sur la corbeille elle-même, et aucun autre courriel effacé même s'il porte déjà le drapeau `\Deleted`.
+- **Texte** (`tests/text.test.ts`) : liens http/https gardés avec leur adresse, entités décodées une seule fois, liens vides, `#` et `mailto:` laissés en texte, URL non répétée, lecture d'un en-tête replié.
 - **OAuth** (`tests/oauth-unit.test.ts`) : adresses de retour permises ou refusées, jetons falsifiés, révocation par `TOKEN_VERSION`.
 - **De bout en bout** (`tests/e2e.test.ts`) : le vrai serveur Next.js démarre; le client MCP officiel fait tout le parcours OAuth (mauvais mot de passe refusé, mauvais PKCE refusé, bon mot de passe accepté), vérifie que la page d'autorisation permet le retour vers le client (règle `form-action`), liste les 6 outils (4 en lecture seule, 2 marqués destructeurs) et appelle chacun; un appel sans jeton ou avec un faux jeton reçoit 401; le renouvellement du jeton fonctionne.
 

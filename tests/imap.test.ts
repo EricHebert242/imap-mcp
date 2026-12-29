@@ -85,6 +85,19 @@ describe('readMessage', () => {
     expect(m.body).not.toMatch(/alert|color:red|<p>/);
   });
 
+  it('keeps link addresses in HTML emails and returns List-Unsubscribe', async () => {
+    const m = await readMessage('Infolettres', await uidOf('Nouveautes', 'Infolettres'), 20_000);
+    expect(m.body).toContain('Lisez notre article (https://nuage.example.com/blog?id=9&src=mail).');
+    expect(m.body).toContain('Se désabonner (https://nuage.example.com/unsub?u=42&l=7) | Aide');
+    expect(m.body).not.toContain('mailto:');
+    expect(m.listUnsubscribe).toBe('<mailto:unsub@nuage.example.com?subject=unsub>, <https://nuage.example.com/unsub?u=42&l=7>');
+  });
+
+  it('leaves listUnsubscribe out when the email has no such header', async () => {
+    const m = await readMessage('INBOX', await uidOf('facture'), 20_000);
+    expect(m.listUnsubscribe).toBeUndefined();
+  });
+
   it('prefers text/plain in multipart/alternative and decodes ISO-8859-1', async () => {
     const m = await readMessage('INBOX', await uidOf('ductions'), 20_000);
     expect(m.bodyFormat).toBe('text/plain');

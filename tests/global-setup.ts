@@ -53,8 +53,11 @@ export default async function setup() {
   const client = new ImapFlow({ host: IMAP.host, port: IMAP.port, secure: false, doSTARTTLS: false, auth: { user: IMAP.user, pass: IMAP.pass }, logger: false });
   await client.connect();
   const folders = (await client.list()).map((f) => f.path);
-  if (!folders.includes('Infonuagique')) await client.mailboxCreate('Infonuagique');
-  for (const folder of ['INBOX', 'Infonuagique']) {
+  const fixtureFolders = [...new Set(fixtures.map((f) => f.folder))];
+  for (const folder of fixtureFolders) {
+    if (!folders.includes(folder)) await client.mailboxCreate(folder);
+  }
+  for (const folder of fixtureFolders) {
     const lock = await client.getMailboxLock(folder);
     try {
       if (client.mailbox && client.mailbox.exists > 0) await client.messageDelete('1:*');
